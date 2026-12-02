@@ -3,7 +3,7 @@
   "id": "com.muedsa.plugscape.lmm",
   "name": "路漫漫",
   "description": "Plugscape 插件，提供路漫漫动漫源",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": "1.0",
   "author": "MUEDSA",
   "license": "MIT",
@@ -17,18 +17,20 @@
   },
   "channels": [
     {
-      "id": "latest",
-      "title": "最近更新"
+      "id": "home-1",
+      "title": "首页栏目 1"
     },
     {
-      "id": "popular",
-      "title": "热门影片"
-    }
-  ],
-  "pages": [
+      "id": "home-2",
+      "title": "首页栏目 2"
+    },
     {
-      "id": "verify",
-      "title": "身份验证"
+      "id": "home-3",
+      "title": "首页栏目 3"
+    },
+    {
+      "id": "home-4",
+      "title": "首页栏目 4"
     }
   ],
   "settings": [

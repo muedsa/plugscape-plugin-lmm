@@ -11,7 +11,7 @@
 - **取流**：解析 MacCMS `player_aaaa`，支持直链 MP4/HLS、Base64 加密地址、云解析接口和 AES token 解密。
 - **Bangumi 评分**：批量查询并写入卡片角标（`badge`），可在设置中关闭；评分接口失败或超时不会影响列表返回，只是不显示评分。BGM 请求使用插件标识 UA，站点请求统一使用 Chrome UA。
 - **身份验证**：站点要求验证时使用 Plugscape 自定义页面展示验证码，由用户填写后提交。验证通过后宿主会自动重试刚才失败的操作。
-- **App 首页渠道**：提供「最近更新」「热门影片」两个可订阅渠道。
+- **App 首页渠道**：提供「首页栏目 1」至「首页栏目 4」四个可订阅渠道（`home-1` ~ `home-4`），内容来自插件首页的前四个视频列表。
 - **诊断日志**：初始化、首页/搜索/目录/详情/取流、验证码流程和 BGM 失败都会写入宿主日志；URL 只记录 origin 和 path，查询参数（vid、token 等）不会进入日志。
 
 ## 开发
@@ -23,7 +23,7 @@ pnpm install
 pnpm run typecheck
 pnpm test
 pnpm run build      # 生成 dist/main.js
-pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.0.0.zip
+pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.0.1.zip
 ```
 
 `@plugscape/sdk` 与 `@plugscape/testing` 来自 GitHub Packages，首次安装需要具有 `read:packages` 权限的 `NODE_AUTH_TOKEN`。项目 `.npmrc` 只声明了 `@muedsa` 的 registry；pnpm 会忽略仓库级的 token 配置，请把 `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}` 放进用户级 `.npmrc`，或通过环境变量提供令牌。
@@ -46,8 +46,8 @@ pnpm test:watch  # 监听模式
 ## 安装
 
 1. 构建并打包：`pnpm run package`。
-2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-lmm-1.0.0.zip`。
-3. 启用插件后可「进入」查看插件首页，或在应用首页「管理渠道」订阅「最近更新」「热门影片」。
+2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-lmm-1.0.1.zip`。
+3. 启用插件后可「进入」查看插件首页，或在应用首页「管理渠道」订阅「首页栏目 1」至「首页栏目 4」。
 
 同一插件 ID 安装更高版本即可更新，收藏和观看记录会保留。
 

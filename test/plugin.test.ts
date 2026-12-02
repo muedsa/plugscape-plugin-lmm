@@ -108,23 +108,33 @@ describe("首页与渠道", () => {
     }
   });
 
-  test("getChannel 根据渠道选择排序并返回列表", async () => {
+  test("getChannel 使用首页前四个视频栏目", async () => {
     const host = createMockHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
-        [`${SITE_URL}/vod/search/by/time/page/1.html`]: {
-          text: CATALOG_PAGE2_HTML,
-        },
+        [`${SITE_URL}/`]: { text: HOME_HTML },
       }),
     });
     try {
-      const channel = await host.call<ChannelContent>(source, "getChannel", [
-        "latest",
+      const first = await host.call<ChannelContent>(source, "getChannel", [
+        "home-1",
       ]);
-      assert.equal(channel.items.length, 1);
-      assert.equal(channel.items[0].id, "/detail/1773.html");
-      assert.equal(channel.layout, "wide");
-      await assert.rejects(() => host.call(source, "getChannel", ["unknown"]));
+      assert.equal(first.items.length, 2);
+      assert.equal(first.items[0].id, "/detail/1773.html");
+      assert.equal(first.layout, "wide");
+
+      const second = await host.call<ChannelContent>(source, "getChannel", [
+        "home-2",
+      ]);
+      assert.equal(second.items[0].id, "/detail/8321.html");
+
+      const missing = await host.call<ChannelContent>(source, "getChannel", [
+        "home-3",
+      ]);
+      assert.equal(missing.items.length, 0);
+
+      await assert.rejects(() => host.call(source, "getChannel", ["home-5"]));
+      await assert.rejects(() => host.call(source, "getChannel", ["latest"]));
     } finally {
       host.restore();
     }
