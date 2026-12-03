@@ -47,7 +47,7 @@ export async function trySmartVerify(): Promise<boolean> {
   const timestamp = Math.floor(Date.now() / 1000);
   try {
     const body = await postForm(SMART_VERIFY_URL, {
-      smart_token: md5Hex(`${timestamp}Lmm2026@VipS3cr3t!Kx9PqZ`),
+      smart_token: await md5Hex(`${timestamp}Lmm2026@VipS3cr3t!Kx9PqZ`),
       ts: String(timestamp),
     });
     const passed = readCode(body) === 1;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import { describe, test } from "vitest";
+import { createMockHost } from "@plugscape/testing";
+import { afterAll, beforeAll, describe, test } from "vitest";
 import {
   aes128CbcDecryptPkcs7,
   aes128CbcEncryptPkcs7,
@@ -11,6 +12,17 @@ import {
   utf8Decode,
   utf8Encode,
 } from "../src/crypto.ts";
+
+let host: ReturnType<typeof createMockHost>;
+
+beforeAll(() => {
+  // 原生 crypto 通过宿主桥接调用，测试前安装模拟宿主。
+  host = createMockHost();
+});
+
+afterAll(() => {
+  host.restore();
+});
 
 describe("UTF-8 与 Base64", () => {
   test("中文和 emoji 往返一致", () => {
@@ -52,23 +64,23 @@ describe("UTF-8 与 Base64", () => {
 });
 
 describe("MD5", () => {
-  test("标准测试向量", () => {
-    assert.equal(md5Hex(""), "d41d8cd98f00b204e9800998ecf8427e");
-    assert.equal(md5Hex("abc"), "900150983cd24fb0d6963f7d28e17f72");
+  test("标准测试向量", async () => {
+    assert.equal(await md5Hex(""), "d41d8cd98f00b204e9800998ecf8427e");
+    assert.equal(await md5Hex("abc"), "900150983cd24fb0d6963f7d28e17f72");
     assert.equal(
-      md5Hex("The quick brown fox jumps over the lazy dog"),
+      await md5Hex("The quick brown fox jumps over the lazy dog"),
       "9e107d9d372bb6826bd81d3542a419d6",
     );
   });
 
-  test("与 node:crypto 一致", () => {
+  test("与 node:crypto 一致", async () => {
     for (const text of [
       "路漫漫",
       "1735660800Lmm2026@VipS3cr3t!Kx9PqZ",
       "x".repeat(1000),
     ]) {
       assert.equal(
-        md5Hex(text),
+        await md5Hex(text),
         createHash("md5").update(text, "utf8").digest("hex"),
       );
     }
@@ -76,7 +88,7 @@ describe("MD5", () => {
 });
 
 describe("AES-128", () => {
-  test("CBC + PKCS7 与 node:crypto 互通", () => {
+  test("CBC + PKCS7 与 node:crypto 互通", async () => {
     for (const length of [0, 1, 15, 16, 17, 64, 1000]) {
       const key = randomBytes(16);
       const iv = randomBytes(16);
@@ -88,14 +100,14 @@ describe("AES-128", () => {
         nodeCipher.final(),
       ]);
 
-      const actual = aes128CbcEncryptPkcs7(
+      const actual = await aes128CbcEncryptPkcs7(
         plaintext,
         new Uint8Array(key),
         new Uint8Array(iv),
       );
       assert.deepEqual(Array.from(actual), Array.from(expected));
 
-      const decrypted = aes128CbcDecryptPkcs7(
+      const decrypted = await aes128CbcDecryptPkcs7(
         actual,
         new Uint8Array(key),
         new Uint8Array(iv),
@@ -104,7 +116,7 @@ describe("AES-128", () => {
     }
   });
 
-  test("可以解密 node:crypto 生成的站点 token", () => {
+  test("可以解密 node:crypto 生成的站点 token", async () => {
     const key = "&_MP&GzFSu8M_jkp";
     const iv = "4wcyIgh+#gKDv(RC";
     const token = "9f2a1c7d4e6b8a0c";
@@ -117,32 +129,37 @@ describe("AES-128", () => {
       cipher.update(token, "utf8"),
       cipher.final(),
     ]);
-    const decrypted = aes128CbcDecryptPkcs7(new Uint8Array(encrypted), key, iv);
+    const decrypted = await aes128CbcDecryptPkcs7(
+      new Uint8Array(encrypted),
+      key,
+      iv,
+    );
     assert.equal(utf8Decode(decrypted), token);
   });
 
-  test("拒绝无效的 PKCS7 填充", () => {
+  test("拒绝无效的 PKCS7 填充", async () => {
     const key = randomBytes(16);
     const iv = randomBytes(16);
-    const ciphertext = randomBytes(32);
-    assert.throws(() =>
+    // 全零密文的末字节为 0，PKCS7 填充长度必然无效。
+    const ciphertext = new Uint8Array(16);
+    await assert.rejects(() =>
       aes128CbcDecryptPkcs7(
-        new Uint8Array(ciphertext),
+        ciphertext,
         new Uint8Array(key),
         new Uint8Array(iv),
       ),
     );
   });
 
-  test("拒绝非 16 字节密钥和 IV", () => {
-    assert.throws(() =>
+  test("拒绝非 16 字节密钥和 IV", async () => {
+    await assert.rejects(() =>
       aes128CbcEncryptPkcs7(
         new Uint8Array(3),
         new Uint8Array(15),
         new Uint8Array(16),
       ),
     );
-    assert.throws(() =>
+    await assert.rejects(() =>
       aes128CbcDecryptPkcs7(
         hexToBytes("69c4e0d86a7b0430d8cdb78070b4c55a"),
         "short-key",
@@ -157,5 +174,10 @@ describe("hex", () => {
     const bytes = new Uint8Array([0, 1, 15, 16, 255]);
     assert.equal(Buffer.from(bytes).toString("hex"), "00010f10ff");
     assert.deepEqual(Array.from(hexToBytes("00010f10ff")), Array.from(bytes));
+  });
+
+  test("拒绝非法十六进制文本", () => {
+    assert.throws(() => hexToBytes("0g"));
+    assert.throws(() => hexToBytes("abc"));
   });
 });

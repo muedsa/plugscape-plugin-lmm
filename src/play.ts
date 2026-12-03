@@ -131,10 +131,12 @@ function directDescriptor(
   return null;
 }
 
-function decryptToken(token: string): string {
+async function decryptToken(token: string): Promise<string> {
   for (const [key, iv] of PLAY_KEYS) {
     try {
-      return utf8Decode(aes128CbcDecryptPkcs7(base64Decode(token), key, iv));
+      return utf8Decode(
+        await aes128CbcDecryptPkcs7(base64Decode(token), key, iv),
+      );
     } catch {
       // 尝试下一组密钥。
     }
@@ -162,7 +164,7 @@ async function resolveFromPostApi(
     throw new SourceError("PARSE", "解析播放地址失败：缺少播放参数");
   }
 
-  const decryptedToken = decryptToken(token);
+  const decryptedToken = await decryptToken(token);
   let apiUrl: string;
   try {
     apiUrl = new URL(apiPath, iframeUrl).href;

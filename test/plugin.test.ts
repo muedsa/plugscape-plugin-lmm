@@ -512,13 +512,7 @@ describe("详情与播放", () => {
     const referer = `${SITE_URL}/detail/8266.html`;
     const playPageUrl = `${SITE_URL}/play/8266_3_1.html`;
     const token = "secret-token";
-    const encryptedToken = base64Encode(
-      aes128CbcEncryptPkcs7(
-        utf8Encode(token),
-        PLAY_KEYS[0][0],
-        PLAY_KEYS[0][1],
-      ),
-    );
+    let encryptedToken = "";
     const yunUrl = `https://yun.92cj.com/yunbox/?type=vxdev&vid=vx-token-video-id&referer=${playPageUrl}`;
     const apiUrl = "https://yun.92cj.com/player/api.php";
 
@@ -526,11 +520,18 @@ describe("详情与播放", () => {
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [playPageUrl]: { text: VXDEV_PLAY_HTML },
-        [yunUrl]: { text: yunPageHtml(encryptedToken) },
+        [yunUrl]: () => ({ text: yunPageHtml(encryptedToken) }),
         [`POST ${apiUrl}`]: { text: API_RESPONSE_JSON },
       }),
     });
     try {
+      encryptedToken = base64Encode(
+        await aes128CbcEncryptPkcs7(
+          utf8Encode(token),
+          PLAY_KEYS[0][0],
+          PLAY_KEYS[0][1],
+        ),
+      );
       const playback = await host.call<PlaybackDescriptor>(
         source,
         "resolvePlay",
@@ -724,6 +725,7 @@ describe("身份验证", () => {
 
   test("自动验证成功后会重新请求原页面", async () => {
     let searchCount = 0;
+    let smartFields: URLSearchParams | undefined;
     const host = createTestHost({
       settings: { autoVerify: "true" },
       http: handler({
@@ -734,13 +736,7 @@ describe("身份验证", () => {
         [`POST ${SITE_URL}/index.php/ajax/smart_verify`]: ({
           body,
         }: MockRequest) => {
-          const fields = new URLSearchParams(String(body));
-          const timestamp = fields.get("ts") ?? "";
-          assert.match(timestamp, /^\d+$/);
-          assert.equal(
-            fields.get("smart_token"),
-            md5Hex(`${timestamp}Lmm2026@VipS3cr3t!Kx9PqZ`),
-          );
+          smartFields = new URLSearchParams(String(body));
           return { json: { code: 1 } };
         },
       }),
@@ -751,6 +747,12 @@ describe("身份验证", () => {
       ]);
       assert.equal(searchCount, 2);
       assert.equal(result.items.length, 2);
+      const timestamp = smartFields?.get("ts") ?? "";
+      assert.match(timestamp, /^\d+$/);
+      assert.equal(
+        smartFields?.get("smart_token"),
+        await md5Hex(`${timestamp}Lmm2026@VipS3cr3t!Kx9PqZ`),
+      );
     } finally {
       host.restore();
     }

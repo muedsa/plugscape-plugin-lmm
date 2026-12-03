@@ -185,12 +185,6 @@ importers:
 
   .:
     dependencies:
-      '@noble/ciphers':
-        specifier: ^2.4.0
-        version: 2.4.0
-      '@noble/hashes':
-        specifier: ^2.4.0
-        version: 2.4.0
       '@plugscape/sdk':
         specifier: npm:@muedsa/plugscape-sdk@3.0.0
         version: '@muedsa/plugscape-sdk@3.0.0'
@@ -459,14 +453,6 @@ packages:
 
   '@muedsa/plugscape-testing@3.0.0':
     resolution: {integrity: sha512-EL9SV+Q4FGR7WDqDca0VaE97b6agrCRd90vuBSX1jFQP7u9sB2bGYcPq6o5FsBtryEktBavSNrloM68ZkFIZLg==, tarball: https://npm.pkg.github.com/download/@muedsa/plugscape-testing/3.0.0/c1083ef4d2819ef3227d1c8866267e9127f124bd}
-
-  '@noble/ciphers@2.4.0':
-    resolution: {integrity: sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==}
-    engines: {node: '>= 20.19.0'}
-
-  '@noble/hashes@2.4.0':
-    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
-    engines: {node: '>= 20.19.0'}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -1160,10 +1146,6 @@ snapshots:
   '@muedsa/plugscape-testing@3.0.0':
     dependencies:
       '@plugscape/sdk': '@muedsa/plugscape-sdk@3.0.0'
-
-  '@noble/ciphers@2.4.0': {}
-
-  '@noble/hashes@2.4.0': {}
 
   '@oxc-project/types@0.160.0': {}
 

@@ -22,8 +22,6 @@
   "author": "MUEDSA",
   "license": "MIT",
   "dependencies": {
-    "@noble/ciphers": "^2.4.0",
-    "@noble/hashes": "^2.4.0",
     "@plugscape/sdk": "npm:@muedsa/plugscape-sdk@3.0.0"
   },
   "devDependencies": {
