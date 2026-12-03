@@ -194,9 +194,6 @@ importers:
       '@plugscape/sdk':
         specifier: npm:@muedsa/plugscape-sdk@3.0.0
         version: '@muedsa/plugscape-sdk@3.0.0'
-      node-html-parser:
-        specifier: ^9.0.7
-        version: 9.0.7
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.9
@@ -210,6 +207,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      node-html-parser:
+        specifier: ^9.0.7
+        version: 9.0.7
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

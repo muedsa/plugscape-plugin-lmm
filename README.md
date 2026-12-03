@@ -28,7 +28,7 @@ pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.0.1.zip
 
 `@plugscape/sdk` 与 `@plugscape/testing` 来自 GitHub Packages，首次安装需要具有 `read:packages` 权限的 `NODE_AUTH_TOKEN`。项目 `.npmrc` 只声明了 `@muedsa` 的 registry；pnpm 会忽略仓库级的 token 配置，请把 `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}` 放进用户级 `.npmrc`，或通过环境变量提供令牌。
 
-构建使用 esbuild，把 `node-html-parser` 与 `@noble/*` 打进单文件 ESM，只保留 `@plugscape/sdk` 为外部依赖。
+构建使用 esbuild；HTML/XML 解析与选择器查询交给宿主原生 DOM，仅把 `@noble/*` 打进单文件 ESM，只保留 `@plugscape/sdk` 为外部依赖。
 
 ### 测试
 
@@ -41,7 +41,7 @@ pnpm test:watch  # 监听模式
 
 `vitest.config.ts` 关闭了测试文件并行，避免多个文件同时安装 mock 宿主和共享插件模块状态导致干扰。
 
-覆盖：加密与编码、首页解析、渠道、目录过滤与翻页、搜索、评分、详情、三种取流路径（直链、Base64、云解析 token）、验证码页面、自动验证重试和站点维护提示。网络请求全部由 `@plugscape/testing` 的模拟宿主响应。
+覆盖：加密与编码、首页解析、渠道、目录过滤与翻页、搜索、评分、详情、三种取流路径（直链、Base64、云解析 token）、验证码页面、自动验证重试和站点维护提示。网络请求由 `@plugscape/testing` 的模拟宿主响应，DOM 查询由测试内的原生 DOM 模拟实现。
 
 ## 安装
 

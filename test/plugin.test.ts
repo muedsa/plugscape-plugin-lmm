@@ -8,11 +8,7 @@ import type {
   SearchResult,
 } from "@plugscape/sdk";
 import { SourceError } from "@plugscape/sdk";
-import {
-  createMockHost,
-  type MockRequest,
-  type MockResponse,
-} from "@plugscape/testing";
+import type { MockRequest, MockResponse } from "@plugscape/testing";
 import { describe, test } from "vitest";
 import { catalogConfig, parseNextPage } from "../src/catalog.ts";
 import { config } from "../src/config.ts";
@@ -30,8 +26,8 @@ import {
   md5Hex,
   utf8Encode,
 } from "../src/crypto.ts";
-import { parseHtml } from "../src/html.ts";
 import source from "../src/index.ts";
+import { createTestHost } from "./dom.ts";
 import {
   API_RESPONSE_JSON,
   CAPTCHA_PNG,
@@ -77,7 +73,7 @@ async function captureError(
 
 describe("首页与渠道", () => {
   test("home 解析多个栏目并补全封面地址", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({ [`${SITE_URL}/`]: { text: HOME_HTML } }),
     });
@@ -109,7 +105,7 @@ describe("首页与渠道", () => {
   });
 
   test("getChannel 使用首页前四个视频栏目", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/`]: { text: HOME_HTML },
@@ -143,7 +139,7 @@ describe("首页与渠道", () => {
 
 describe("目录与搜索", () => {
   test("catalog 过滤整页结果后自动加载下一页", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/vod/search/by/time/page/1.html`]: {
@@ -169,11 +165,36 @@ describe("目录与搜索", () => {
     }
   });
 
-  test("parseNextPage 读取激活项后面的页码", () => {
-    const document = parseHtml(CATALOG_FILTERED_HTML);
-    assert.equal(parseNextPage(document, 1), 2);
-    const second = parseHtml(CATALOG_PAGE2_HTML);
-    assert.equal(parseNextPage(second, 2), 3);
+  test("parseNextPage 读取激活项后面或候选链接中的页码", () => {
+    assert.equal(
+      parseNextPage(
+        {
+          next: [
+            {
+              text: "2",
+              href: "/vod/search/by/time/page/2.html",
+            },
+          ],
+          links: [],
+        },
+        1,
+      ),
+      2,
+    );
+    assert.equal(
+      parseNextPage(
+        {
+          next: [],
+          links: [
+            { text: "2", href: "/vod/search/by/time/page/2.html" },
+            { text: "3", href: "/vod/search/by/time/page/3.html" },
+            { text: "尾页", href: "/vod/search/by/time/page/9.html" },
+          ],
+        },
+        2,
+      ),
+      3,
+    );
   });
 
   test("catalogConfig 提供排序和过滤选项", () => {
@@ -193,7 +214,7 @@ describe("目录与搜索", () => {
 
   test("search 解析搜索结果", async () => {
     const url = `${SITE_URL}/vod/search.html?wd=${encodeURIComponent("吞噬星空")}`;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({ [url]: { text: SEARCH_HTML } }),
     });
@@ -213,7 +234,7 @@ describe("目录与搜索", () => {
   test("Bangumi 评分写入卡片角标", async () => {
     config.showBgmRating = true;
     const url = `${SITE_URL}/vod/search.html?wd=${encodeURIComponent("吞噬星空")}`;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "true", autoVerify: "false" },
       http: handler({
         [url]: { text: SEARCH_HTML },
@@ -249,7 +270,7 @@ describe("目录与搜索", () => {
   test("评分接口报错时仍正常返回搜索数据", async () => {
     config.showBgmRating = true;
     const url = `${SITE_URL}/vod/search.html?wd=${encodeURIComponent("吞噬星空")}`;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "true", autoVerify: "false" },
       http: handler({
         [url]: { text: SEARCH_HTML },
@@ -275,7 +296,7 @@ describe("目录与搜索", () => {
 
   test("网络错误日志会去掉查询参数", async () => {
     const url = `${SITE_URL}/vod/search.html?wd=${encodeURIComponent("秘密")}`;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({ [url]: { status: 500, text: "boom" } }),
     });
@@ -293,7 +314,7 @@ describe("目录与搜索", () => {
 
 describe("详情与播放", () => {
   test("getDetail 解析详情、线路和剧集", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/detail/8266.html`]: { text: DETAIL_HTML },
@@ -338,7 +359,7 @@ describe("详情与播放", () => {
   });
 
   test("getDetail 为推荐列表补充 Bangumi 评分", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "true", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/detail/8266.html`]: { text: DETAIL_HTML },
@@ -374,7 +395,7 @@ describe("详情与播放", () => {
   });
 
   test("resolvePlay 直接返回 m3u8 地址", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/play/8266_1_1.html`]: { text: PLAY_DIRECT_HTML },
@@ -405,7 +426,7 @@ describe("详情与播放", () => {
   });
 
   test("resolvePlay 解码 encrypt=2 的 Base64 地址", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/play/8266_1_2.html`]: { text: PLAY_ENCRYPTED_HTML },
@@ -431,7 +452,7 @@ describe("详情与播放", () => {
   });
 
   test("resolvePlay 截断带参数的 m3u8 地址", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/play/8266_1_4.html`]: { text: PLAY_TRUNCATED_HTML },
@@ -458,7 +479,7 @@ describe("详情与播放", () => {
 
   test("云解析失败时退回原始播放地址", async () => {
     const playPageUrl = `${SITE_URL}/play/8266_3_2.html`;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [playPageUrl]: { text: VXDEV_PLAY_HTML },
@@ -501,7 +522,7 @@ describe("详情与播放", () => {
     const yunUrl = `https://yun.92cj.com/yunbox/?type=vxdev&vid=vx-token-video-id&referer=${playPageUrl}`;
     const apiUrl = "https://yun.92cj.com/player/api.php";
 
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [playPageUrl]: { text: VXDEV_PLAY_HTML },
@@ -544,7 +565,7 @@ describe("身份验证", () => {
   const captchaUrl = `${SITE_URL}/index.php/verify/index.html?`;
 
   test("搜索被拦截时抛出带 pageId/args 的 AUTH_REQUIRED", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { autoVerify: "false" },
       http: handler({
         [searchUrl]: { text: VERIFY_HTML },
@@ -578,7 +599,7 @@ describe("身份验证", () => {
   });
 
   test("验证码页面通过 state 绑定挑战，可刷新和提交", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { autoVerify: "false" },
       http: handler({
         [captchaUrl]: {
@@ -666,7 +687,7 @@ describe("身份验证", () => {
   });
 
   test("提交时缺少或过期的挑战不会直接调用校验接口", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { autoVerify: "false" },
       http: handler({
         [captchaUrl]: {
@@ -703,7 +724,7 @@ describe("身份验证", () => {
 
   test("自动验证成功后会重新请求原页面", async () => {
     let searchCount = 0;
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { autoVerify: "true" },
       http: handler({
         [searchUrl]: () => {
@@ -736,7 +757,7 @@ describe("身份验证", () => {
   });
 
   test("站点维护提示转为 NETWORK 错误", async () => {
-    const host = createMockHost({
+    const host = createTestHost({
       settings: { autoVerify: "false" },
       http: handler({ [searchUrl]: { text: MAC_MESSAGE_HTML } }),
     });
@@ -753,7 +774,7 @@ describe("身份验证", () => {
   });
 
   test("未知页面返回 NOT_FOUND", async () => {
-    const host = createMockHost({ settings: { autoVerify: "false" } });
+    const host = createTestHost({ settings: { autoVerify: "false" } });
     try {
       const error = await captureError(() =>
         host.call(source, "getPage", ["missing"]),

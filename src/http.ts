@@ -5,7 +5,6 @@ import {
   SourceError,
 } from "@plugscape/sdk";
 import { CHROME_USER_AGENT, REQUEST_TIMEOUT_MS, SEC_CH_UA } from "./consts.ts";
-import { type HtmlDocument, parseHtml } from "./html.ts";
 import { errorText, logError, logWarn, safeUrl } from "./logger.ts";
 
 export interface RequestOptions {
@@ -34,6 +33,17 @@ function buildHeaders(options: RequestOptions): Record<string, string> {
   return headers;
 }
 
+/** 生成普通请求和 fetchDom 共用的请求参数。 */
+export function buildRequestOptions(options: RequestOptions = {}): {
+  headers: Record<string, string>;
+  timeoutMs: number;
+} {
+  return {
+    headers: buildHeaders(options),
+    timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+  };
+}
+
 function statusError(status: number, url: string): SourceError {
   return new SourceError(
     "NETWORK",
@@ -57,14 +67,18 @@ async function execute(
   }
 }
 
-/** 非 2xx 状态写入日志并抛出 NETWORK 错误。 */
-function checkStatus(response: HttpResponse, url: string): void {
-  if (response.status >= 200 && response.status < 300) return;
+/** 非 2xx 状态写入日志并抛出 NETWORK 错误，供 fetchDom 等入口复用。 */
+export function assertHttpStatus(status: number, url: string): void {
+  if (status >= 200 && status < 300) return;
   logWarn("请求返回异常状态", {
-    status: response.status,
+    status,
     url: safeUrl(url),
   });
-  throw statusError(response.status, url);
+  throw statusError(status, url);
+}
+
+function checkStatus(response: HttpResponse, url: string): void {
+  assertHttpStatus(response.status, url);
 }
 
 export interface TextResult {
@@ -86,21 +100,13 @@ export async function requestTextResult(
   url: string,
   options: RequestOptions = {},
 ): Promise<TextResult> {
+  const request = buildRequestOptions(options);
   const response = await execute(url, {
-    headers: buildHeaders(options),
-    timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+    ...request,
     responseType: "text",
   });
   checkStatus(response, url);
   return { text: response.text ?? "", finalUrl: response.finalUrl || url };
-}
-
-/** 请求并解析 HTML 页面。 */
-export async function requestHtml(
-  url: string,
-  options: RequestOptions = {},
-): Promise<HtmlDocument> {
-  return parseHtml(await requestText(url, options));
 }
 
 /** 请求二进制内容，例如验证码图片。 */
@@ -108,9 +114,9 @@ export async function requestBytes(
   url: string,
   options: RequestOptions = {},
 ): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const request = buildRequestOptions(options);
   const response = await execute(url, {
-    headers: buildHeaders(options),
-    timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
+    ...request,
     responseType: "bytes",
   });
   checkStatus(response, url);
@@ -135,15 +141,16 @@ export async function postForm(
         `${encodeURIComponent(key)}=${encodeURIComponent(value)}`,
     )
     .join("&");
+  const request = buildRequestOptions(options);
   const response = await execute(url, {
+    ...request,
     method: "POST",
     headers: {
-      ...buildHeaders(options),
+      ...request.headers,
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
       "X-Requested-With": "XMLHttpRequest",
     },
     body,
-    timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
     responseType: "text",
   });
   checkStatus(response, url);
@@ -156,15 +163,16 @@ export async function postJson(
   payload: unknown,
   options: RequestOptions = {},
 ): Promise<string> {
+  const request = buildRequestOptions(options);
   const response = await execute(url, {
+    ...request,
     method: "POST",
     headers: {
-      ...buildHeaders(options),
+      ...request.headers,
       "Content-Type": "application/json; charset=UTF-8",
       Accept: "application/json",
     },
     body: JSON.stringify(payload),
-    timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
     responseType: "text",
   });
   checkStatus(response, url);

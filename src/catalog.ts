@@ -1,9 +1,9 @@
 import type { CatalogConfig, CatalogPage, MediaSummary } from "@plugscape/sdk";
 import { queryRatings } from "./bgm.ts";
 import { SITE_URL } from "./consts.ts";
-import type { HtmlDocument, HtmlElement } from "./html.ts";
 import { logInfo, logWarn } from "./logger.ts";
-import { applyRatings, parseCards } from "./media.ts";
+import { applyRatings, asRows, type CardRow, cardsFromRows } from "./media.ts";
+import { CATALOG_QUERY } from "./queries.ts";
 import { firstNumber } from "./util.ts";
 import { loadPage } from "./verify.ts";
 
@@ -57,52 +57,43 @@ function parseCursor(cursor: string | undefined): number {
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
-function pageScope(document: HtmlDocument): HtmlElement | null {
-  return (
-    document.selectFirst(
-      "#site-content #list_videos_common_videos_list #mdym",
-    ) ??
-    document.selectFirst("#site-content #list_videos_common_videos_list") ??
-    document.selectFirst("#site-content")
-  );
+interface PageLinkRow {
+  text?: string | null;
+  href?: string | null;
+}
+
+export interface PaginationRows {
+  next?: unknown;
+  links?: unknown;
+}
+
+function pageFromRow(row: PageLinkRow, currentPage: number): number | null {
+  const text = firstNumber(row.text ?? "");
+  if (text !== null && text > currentPage) return text;
+
+  const hrefMatch = /\/page\/(\d+)(?:\.html)?/i.exec(row.href ?? "");
+  if (!hrefMatch) return null;
+  const hrefPage = Number(hrefMatch[1]);
+  return Number.isInteger(hrefPage) && hrefPage > currentPage ? hrefPage : null;
 }
 
 /**
- * 从分页栏读取下一页页码。
- * 优先使用当前激活项后面的兄弟节点；模板结构变化时退回到所有大于当前页的链接。
+ * 从原生的 next/links 查询结果读取下一页页码。
+ * 优先使用当前激活项后面的链接，模板结构变化时退回到所有大于当前页的链接。
  */
 export function parseNextPage(
-  document: HtmlDocument,
+  data: PaginationRows,
   currentPage: number,
 ): number | null {
-  const items = document.select("ul.pagination li.page-item");
-  const activeIndex = items.findIndex(
-    (item) =>
-      item.hasClass("active") ||
-      item.selectFirst("span.page-link.active") !== null,
-  );
-  if (activeIndex >= 0) {
-    const nextItem = items[activeIndex].nextElementSibling;
-    const anchor = nextItem?.selectFirst("a.page-link") ?? null;
-    if (anchor) {
-      const textPage = firstNumber(anchor.text);
-      if (textPage !== null && textPage > currentPage) return textPage;
-      const hrefMatch = /\/page\/(\d+)(?:\.html)?/i.exec(
-        anchor.attr("href") ?? "",
-      );
-      if (hrefMatch) {
-        const hrefPage = Number(hrefMatch[1]);
-        if (Number.isInteger(hrefPage) && hrefPage > currentPage)
-          return hrefPage;
-      }
-    }
-    return null;
+  for (const row of asRows<PageLinkRow>(data.next)) {
+    const page = pageFromRow(row, currentPage);
+    if (page !== null) return page;
   }
 
   let best: number | null = null;
-  for (const anchor of document.select("ul.pagination a.page-link")) {
-    const page = firstNumber(anchor.text);
-    if (page !== null && page > currentPage && (best === null || page < best)) {
+  for (const row of asRows<PageLinkRow>(data.links)) {
+    const page = pageFromRow(row, currentPage);
+    if (page !== null && (best === null || page < best)) {
       best = page;
     }
   }
@@ -122,13 +113,14 @@ export async function catalog(
   let page = startPage;
 
   for (let step = 0; step < MAX_PAGE_STEPS; step += 1) {
-    const { document } = await loadPage(
+    const { data } = await loadPage(
       `${SITE_URL}/vod/search/by/${sort}/page/${page}.html`,
       `${SITE_URL}/`,
+      CATALOG_QUERY,
     );
-    const scope = pageScope(document);
-    let items: MediaSummary[] = scope ? parseCards(scope) : [];
-    const next = parseNextPage(document, page);
+    const cardRows = data.cards.length > 0 ? data.cards : data.fallbackCards;
+    let items: MediaSummary[] = cardsFromRows(asRows<CardRow>(cardRows));
+    const next = parseNextPage(data, page);
 
     if (filters.length > 0 && items.length > 0) {
       items = items.filter(

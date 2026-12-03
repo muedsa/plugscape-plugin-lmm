@@ -1,32 +1,21 @@
-import { SourceError } from "@plugscape/sdk";
+import {
+  type DomQueries,
+  type DomResult,
+  type DomRow,
+  http,
+  SourceError,
+} from "@plugscape/sdk";
 import { createCaptchaChallenge, VERIFY_PAGE_ID } from "./captcha.ts";
 import { config } from "./config.ts";
 import { SEARCH_RETRY_DELAY_MS, SITE_URL } from "./consts.ts";
 import { md5Hex } from "./crypto.ts";
-import { type HtmlDocument, parseHtml } from "./html.ts";
-import { postForm, requestTextResult } from "./http.ts";
+import { assertHttpStatus, buildRequestOptions, postForm } from "./http.ts";
 import { errorText, logInfo, logWarn, safeUrl } from "./logger.ts";
+import { PAGE_META_QUERY } from "./queries.ts";
 import { delay } from "./util.ts";
 
 const SMART_VERIFY_URL = `${SITE_URL}/index.php/ajax/smart_verify`;
 const VERIFY_CHECK_URL = `${SITE_URL}/index.php/ajax/verify_check`;
-
-/** 站点用这个标题表示当前请求被身份验证页拦截。 */
-export function requiresVerification(document: HtmlDocument): boolean {
-  return document.title().includes("身份验证");
-}
-
-/** 站点关闭或维护时显示的提示块。 */
-export function assertSiteMessage(document: HtmlDocument): void {
-  const box = document.selectFirst(".mac_msg_jump");
-  if (!box) return;
-  const parts = [".msg_jump_tit", ".title", ".text"]
-    .map((selector) => box.selectFirst(selector)?.text.trim() ?? "")
-    .filter((text) => text.length > 0);
-  const message = parts.join("\n") || "站点暂时不可用";
-  logWarn("站点返回维护提示", { message });
-  throw new SourceError("NETWORK", message);
-}
 
 function readCode(text: string): number {
   const trimmed = text.trim();
@@ -39,6 +28,11 @@ function readCode(text: string): number {
   } catch {
     return -1;
   }
+}
+
+function metaText(meta: DomRow | undefined, key: string): string {
+  const value = meta?.[key];
+  return typeof value === "string" ? value.trim() : "";
 }
 
 /**
@@ -76,7 +70,7 @@ export async function submitCaptcha(code: string): Promise<boolean> {
 
 /**
  * 创建本次验证的挑战并抛出 AUTH_REQUIRED。
- * SDK 2.0 起的页面协议通过 pageId/args 让宿主打开插件页面，再由 getPage 按 challengeId 取图。
+ * SDK 2.0 起的页面协议通过 pageId/args 让宿主打开插件页面，再由 getPage 取图。
  */
 export async function authRequired(): Promise<SourceError> {
   const challenge = await createCaptchaChallenge();
@@ -86,30 +80,47 @@ export async function authRequired(): Promise<SourceError> {
   });
 }
 
-export interface LoadedPage {
-  document: HtmlDocument;
-  /** 原始 HTML，供播放页正则提取 player_aaaa 等脚本变量。 */
-  html: string;
+export interface LoadedPage<Q extends DomQueries> {
+  data: DomResult<Q> & { meta: DomRow[] };
   /** 跟随重定向后的地址。 */
   finalUrl: string;
 }
 
 /**
- * 请求页面并处理身份验证。
- * 需要验证时先尝试站点的自动验证接口，成功则稍后重试一次；仍被拦截时抛出
+ * 请求页面并把 HTML 解析交给宿主原生 DOM。
+ * 需要验证时先尝试自动验证接口，成功则稍后重试一次；仍被拦截时抛出
  * 携带 pageId/args 的 AUTH_REQUIRED，宿主打开验证码页面，用户提交后重试原操作。
  */
-export async function loadPage(
+export async function loadPage<Q extends DomQueries>(
   url: string,
-  referer?: string,
-): Promise<LoadedPage> {
+  referer: string | undefined,
+  queries: Q,
+): Promise<LoadedPage<Q>> {
+  const allQueries = { ...queries, meta: PAGE_META_QUERY.meta };
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const { text, finalUrl } = await requestTextResult(url, { referer });
-    const document = parseHtml(text);
-    assertSiteMessage(document);
-    if (!requiresVerification(document)) {
-      return { document, html: text, finalUrl };
+    const response = await http.fetchDom(url, {
+      request: buildRequestOptions({ referer }),
+      queries: allQueries,
+      parseOn: "success",
+    });
+    assertHttpStatus(response.status, url);
+
+    const data = response.data as (DomResult<Q> & { meta: DomRow[] }) | null;
+    if (!data) {
+      throw new SourceError("PARSE", "页面解析失败");
     }
+
+    const meta = data.meta?.[0];
+    const message = metaText(meta, "message");
+    if (message) {
+      logWarn("站点返回维护提示", { message });
+      throw new SourceError("NETWORK", message);
+    }
+
+    if (!metaText(meta, "title").includes("身份验证")) {
+      return { data, finalUrl: response.finalUrl };
+    }
+
     logWarn("页面需要身份验证", { url: safeUrl(url), attempt });
     if (attempt === 0 && (await trySmartVerify())) {
       logInfo("自动验证通过，等待后重试页面");

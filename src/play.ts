@@ -14,6 +14,8 @@ import {
 import { aes128CbcDecryptPkcs7, base64Decode, utf8Decode } from "./crypto.ts";
 import { postForm, requestTextResult } from "./http.ts";
 import { errorText, logError, logInfo, logWarn } from "./logger.ts";
+import { asRows } from "./media.ts";
+import { PLAY_QUERY } from "./queries.ts";
 import { absolutizeUrl, delay, toPath } from "./util.ts";
 import { loadPage } from "./verify.ts";
 
@@ -67,8 +69,16 @@ function kindOf(value: string): StreamKind {
   return "other";
 }
 
+interface ScriptRow {
+  html?: string | null;
+}
+
 /** 播放页把 player_aaaa 内嵌在 script 中，字段与 MacCMS 播放器一致。 */
-function readPlayerAAAA(html: string): PlayerAAAA {
+function readPlayerAAAA(scripts: readonly ScriptRow[]): PlayerAAAA {
+  const html = scripts
+    .map((script) => script.html ?? "")
+    .filter((script) => script.length > 0)
+    .join("\n");
   const raw = PLAYER_AAAA_REGEX.exec(html)?.[1];
   if (!raw) {
     throw new SourceError("PARSE", "解析播放地址失败：缺少 player_aaaa");
@@ -231,10 +241,10 @@ export async function resolvePlay(
     hasReferer: Boolean(episode.extras?.referer),
   });
 
-  const { html } = await loadPage(playPageUrl, referer);
+  const { data } = await loadPage(playPageUrl, referer, PLAY_QUERY);
   let player: PlayerAAAA;
   try {
-    player = readPlayerAAAA(html);
+    player = readPlayerAAAA(asRows<ScriptRow>(data.scripts));
   } catch (error) {
     logError("解析播放页失败", {
       playPath,
