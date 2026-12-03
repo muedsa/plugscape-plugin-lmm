@@ -76,7 +76,7 @@ export async function submitCaptcha(code: string): Promise<boolean> {
 
 /**
  * 创建本次验证的挑战并抛出 AUTH_REQUIRED。
- * SDK 2.0 通过 pageId/args 让宿主打开插件页面，再由 getPage 按 challengeId 取图。
+ * SDK 2.0 起的页面协议通过 pageId/args 让宿主打开插件页面，再由 getPage 按 challengeId 取图。
  */
 export async function authRequired(): Promise<SourceError> {
   const challenge = await createCaptchaChallenge();
