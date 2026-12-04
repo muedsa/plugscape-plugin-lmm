@@ -110,6 +110,14 @@ export async function getDetail(id: string): Promise<MediaDetail> {
         index: number,
         // 不同线路的同一集共享播放进度。
         canonicalEpisodeId: `${vodId}:${number}`,
+        danmaku: {
+          type: "dandanplay",
+          match: {
+            title,
+            episode: number,
+            db: "anime",
+          }
+        },
         extras: {
           playPath,
           referer: detailUrl,
