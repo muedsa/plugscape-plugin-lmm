@@ -46,7 +46,7 @@ pnpm test:watch  # 监听模式
 ## 安装
 
 1. 构建并打包：`pnpm run package`。
-2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-lmm-1.0.3.zip`。
+2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-lmm-1.1.0.zip`。
 3. 启用插件后可「进入」查看插件首页，或在应用首页「管理渠道」订阅「首页栏目 1」至「首页栏目 4」。
 
 同一插件 ID 安装更高版本即可更新，收藏和观看记录会保留。
