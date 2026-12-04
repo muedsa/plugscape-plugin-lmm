@@ -116,7 +116,7 @@ export async function getDetail(id: string): Promise<MediaDetail> {
             title,
             episode: number,
             db: "anime",
-          }
+          },
         },
         extras: {
           playPath,
