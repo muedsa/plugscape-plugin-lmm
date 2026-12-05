@@ -23,7 +23,7 @@ pnpm install
 pnpm run typecheck
 pnpm test
 pnpm run build      # 生成 dist/main.js
-pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.0.3.zip
+pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.1.0.zip
 ```
 
 `@plugscape/sdk` 与 `@plugscape/testing` 来自 GitHub Packages，首次安装需要具有 `read:packages` 权限的 `NODE_AUTH_TOKEN`。项目 `.npmrc` 只声明了 `@muedsa` 的 registry；pnpm 会忽略仓库级的 token 配置，请把 `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}` 放进用户级 `.npmrc`，或通过环境变量提供令牌。
