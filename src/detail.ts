@@ -5,7 +5,8 @@ import {
   type PlaySource,
   SourceError,
 } from "@plugscape/sdk";
-import { queryRatings } from "./bgm.ts";
+import { queryBgmMatches, queryRatings, ratingSuffix } from "./bgm.ts";
+import { config } from "./config.ts";
 import {
   CARD_ASPECT,
   IMAGE_HEADERS,
@@ -49,6 +50,41 @@ interface PlaylistRow {
   lines?: unknown;
 }
 
+/** 详情页副标题/别名行中的分隔符；斜杠只在带空格时视为分隔，避免拆开 Fate/Zero。 */
+const ALIAS_SEPARATOR = /\s*(?:、|;|；|\||,|，)\s*|\s+\/\s+/;
+/** 这些副标题是更新状态而不是作品别名。 */
+const STATUS_TEXT = /^(?:更新至|全\d|HD|TC|BD|已完结|完结|连载|第\d+[集话])/i;
+const ALIAS_LABEL = /^(?:别名|其他名称|又名|原名)\s*[:：]\s*/;
+
+/**
+ * 详情页把多个叫法放在 video-subtitle 或「别名」信息行里，例如
+ * 「斗破苍穹·双帝之战 / Battle Through the Heavens」。全部提交给 BGM，
+ * 命中率会明显高于只查主标题。
+ */
+function aliasesOf(
+  title: string,
+  subtitle: string,
+  descriptions: readonly string[],
+): string[] {
+  const aliases: string[] = [];
+  const seen = new Set([title]);
+  const add = (raw: string): void => {
+    const name = cleanText(raw).replace(ALIAS_LABEL, "");
+    if (!name || seen.has(name) || STATUS_TEXT.test(name)) return;
+    seen.add(name);
+    aliases.push(name);
+  };
+
+  for (const part of subtitle.split(ALIAS_SEPARATOR)) add(part);
+  for (const line of descriptions) {
+    if (!/^(?:别名|其他名称|又名|原名)/.test(line)) continue;
+    for (const part of line.replace(ALIAS_LABEL, "").split(ALIAS_SEPARATOR)) {
+      add(part);
+    }
+  }
+  return aliases;
+}
+
 /** 解析作品详情和全部播放线路。作品 ID 使用详情页路径。 */
 export async function getDetail(id: string): Promise<MediaDetail> {
   const started = Date.now();
@@ -77,10 +113,11 @@ export async function getDetail(id: string): Promise<MediaDetail> {
   const tags = asRows<TextRow>(info.tags)
     .map((tag) => cleanText(tag.text))
     .filter((tag) => tag.length > 0);
-  const description = asRows<TextRow>(info.descriptions)
+  const descriptionItems = asRows<TextRow>(info.descriptions)
     .map((item) => cleanText(item.text))
-    .filter((item) => item.length > 0)
-    .join("\n");
+    .filter((item) => item.length > 0);
+  const description = descriptionItems.join("\n");
+  const aliases = aliasesOf(title, subtitle ?? "", descriptionItems);
 
   const playlist = asRows<PlaylistRow>(data.playlist)[0];
   if (!playlist) {
@@ -93,6 +130,23 @@ export async function getDetail(id: string): Promise<MediaDetail> {
     .filter((tab) => tab.length > 0);
   const lines = asRows<LineRow>(playlist.lines);
   const vodId = /\/detail\/(\d+)/.exec(path)?.[1] ?? path;
+
+  // 即使关闭评分显示，也要查询一次 BGM：subject.nameCn 能显著改善弹幕匹配。
+  const bgm = (
+    await queryBgmMatches([{ id: vodId, title, aliases }], {
+      respectSetting: false,
+    })
+  ).get(vodId);
+  const matchTitle = bgm?.nameCn ?? title;
+  if (bgm) {
+    logInfo("BGM 详情匹配完成", {
+      vodId,
+      aliases: aliases.length,
+      nameCn: bgm.nameCn ?? "",
+      score: bgm.score ?? 0,
+    });
+  }
+
   const playSources: PlaySource[] = [];
 
   lines.forEach((line, index) => {
@@ -113,7 +167,7 @@ export async function getDetail(id: string): Promise<MediaDetail> {
         danmaku: {
           type: "dandanplay",
           match: {
-            title,
+            title: matchTitle,
             episode: number,
             db: "anime",
           },
@@ -152,6 +206,15 @@ export async function getDetail(id: string): Promise<MediaDetail> {
 
   const rowRatings = await queryRatings(rows.flatMap((row) => row.items));
   const ratedRows = applyRowRatings(rows, rowRatings);
+  // 详情契约没有独立评分字段，评分接在状态文字后面显示。
+  const statusText = [
+    subtitle ?? "",
+    config.showBgmRating && bgm?.score !== undefined
+      ? ratingSuffix(bgm.score)
+      : "",
+  ]
+    .filter((item) => item.length > 0)
+    .join(" | ");
   const detail: MediaDetail = {
     id: path,
     title,
@@ -165,7 +228,7 @@ export async function getDetail(id: string): Promise<MediaDetail> {
         }
       : {}),
     ...(description ? { description } : {}),
-    ...(subtitle ? { status: subtitle } : {}),
+    ...(statusText ? { status: statusText } : {}),
     ...(tags.length > 0 ? { tags } : {}),
     playSources,
     ...(ratedRows.length > 0 ? { rows: ratedRows } : {}),

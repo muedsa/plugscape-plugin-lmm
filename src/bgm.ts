@@ -13,9 +13,16 @@ interface BatchQueryItem {
   names: string[];
 }
 
+interface BatchQuerySubject {
+  id?: number;
+  name?: string;
+  nameCn?: string;
+}
+
 interface BatchQueryResult {
   inputId?: string;
   status?: string;
+  subject?: BatchQuerySubject | null;
   rating?: {
     score?: number | null;
   } | null;
@@ -25,11 +32,56 @@ interface BatchQueryResponse {
   results?: BatchQueryResult[] | null;
 }
 
+/** 一次匹配的结果：评分用于角标，`nameCn` 用于更准确的弹幕匹配标题。 */
+export interface BgmMatch {
+  score?: number;
+  nameCn?: string;
+  name?: string;
+}
+
+/** 查询输入：`aliases` 是同一作品的其它叫法，会与标题一起提交。 */
+export interface BgmQueryMedia {
+  id: string;
+  title: string;
+  aliases?: readonly string[];
+}
+
+/** 单个作品最多带多少个别名，避免请求体过大。 */
+const MAX_NAMES_PER_ITEM = 8;
+
+/** 与 lmm-plugin 一致：AI 漫剧不查询，名称末尾的栏目后缀会干扰匹配。 */
+const AI_DRAMA_SUFFIX = "·AI漫剧";
+const NAME_SUFFIXES = ["·泡面番", "·动态漫"] as const;
+
+function cleanBgmName(value: string): string {
+  let name = value.trim();
+  for (const suffix of NAME_SUFFIXES) {
+    if (name.endsWith(suffix)) {
+      name = name.slice(0, -suffix.length).trim();
+    }
+  }
+  return name;
+}
+
+function namesOf(media: BgmQueryMedia): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [media.title, ...(media.aliases ?? [])]) {
+    if (typeof raw !== "string") continue;
+    const name = cleanBgmName(raw);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+    if (names.length >= MAX_NAMES_PER_ITEM) break;
+  }
+  return names;
+}
+
 /** 查询一个批次。失败由调用方吞掉，不影响列表数据。 */
 async function requestChunk(
   chunk: BatchQueryItem[],
-): Promise<Map<string, number>> {
-  const ratings = new Map<string, number>();
+): Promise<Map<string, BgmMatch>> {
+  const matches = new Map<string, BgmMatch>();
   const body = await postJson(
     BGM_RATING_ENDPOINT,
     { items: chunk },
@@ -41,30 +93,45 @@ async function requestChunk(
   );
   const parsed = JSON.parse(body) as BatchQueryResponse;
   for (const result of parsed.results ?? []) {
-    const score = result?.rating?.score;
-    if (
-      result?.status === "matched" &&
-      result.inputId &&
-      typeof score === "number" &&
-      Number.isFinite(score)
-    ) {
-      ratings.set(result.inputId, score);
+    if (result?.status !== "matched" || !result.inputId) continue;
+
+    const match: BgmMatch = {};
+    const score = result.rating?.score;
+    if (typeof score === "number" && Number.isFinite(score)) {
+      match.score = score;
     }
+    const nameCn = result.subject?.nameCn?.trim();
+    if (nameCn) match.nameCn = nameCn;
+    const name = result.subject?.name?.trim();
+    if (name) match.name = name;
+    if (
+      match.score === undefined &&
+      match.nameCn === undefined &&
+      match.name === undefined
+    ) {
+      continue;
+    }
+    matches.set(result.inputId, match);
   }
-  return ratings;
+  return matches;
 }
 
 /**
- * 批量查询 Bangumi 评分。评分只是增强信息：
- * 请求、解析或数据异常都只返回已取得的部分，绝不向列表调用方抛错。
- * 与 lmm-plugin 一致：跳过 AI 漫剧，查询前去掉「·泡面番」「·动态漫」后缀。
+ * 批量查询 Bangumi 匹配结果。评分与规范中文名都只是增强信息：
+ * 请求、解析或数据异常都只返回已取得的部分，绝不向调用方抛错。
+ *
+ * `respectSetting` 为 `false` 时不受「显示评分」开关限制——详情页靠
+ * `nameCn` 改善弹幕匹配，即使不显示角标也需要这次查询。
  */
-export async function queryRatings(
-  medias: ReadonlyArray<{ id: string; title: string }>,
-): Promise<Map<string, number>> {
-  const ratings = new Map<string, number>();
+export async function queryBgmMatches(
+  medias: readonly BgmQueryMedia[],
+  options: { respectSetting?: boolean } = {},
+): Promise<Map<string, BgmMatch>> {
+  const matches = new Map<string, BgmMatch>();
   try {
-    if (!config.showBgmRating || medias.length === 0) return ratings;
+    const respectSetting = options.respectSetting ?? true;
+    if (respectSetting && !config.showBgmRating) return matches;
+    if (medias.length === 0) return matches;
 
     const seen = new Set<string>();
     const items: BatchQueryItem[] = [];
@@ -73,15 +140,16 @@ export async function queryRatings(
       if (
         !media ||
         typeof media.id !== "string" ||
-        typeof media.title !== "string"
+        typeof media.title !== "string" ||
+        media.title.endsWith(AI_DRAMA_SUFFIX)
       ) {
         continue;
       }
       if (seen.has(media.id)) continue;
+      const names = namesOf(media);
+      if (names.length === 0) continue;
       seen.add(media.id);
-      if (media.title.endsWith("·AI漫剧")) continue;
-      const name = media.title.replace(/·泡面番$/, "").replace(/·动态漫$/, "");
-      items.push({ inputId: media.id, names: [name] });
+      items.push({ inputId: media.id, names });
     }
 
     const chunks: BatchQueryItem[][] = [];
@@ -104,20 +172,32 @@ export async function queryRatings(
 
     for (const result of results) {
       if (!result) continue;
-      for (const [inputId, score] of result) {
-        ratings.set(inputId, score);
+      for (const [inputId, match] of result) {
+        matches.set(inputId, match);
       }
     }
 
-    if (ratings.size > 0) {
-      logInfo("BGM 评分匹配完成", { matched: ratings.size });
+    if (matches.size > 0) {
+      logInfo("BGM 评分匹配完成", { matched: matches.size });
     }
-    return ratings;
+    return matches;
   } catch (error) {
     // 评分服务的任何异常都不影响首页、搜索和目录的正常数据。
     logError("BGM 评分查询异常", { error: errorText(error) });
-    return ratings;
+    return matches;
   }
+}
+
+/** 只取评分的便捷封装，供卡片角标使用。 */
+export async function queryRatings(
+  medias: ReadonlyArray<BgmQueryMedia>,
+): Promise<Map<string, number>> {
+  const matches = await queryBgmMatches(medias);
+  const ratings = new Map<string, number>();
+  for (const [inputId, match] of matches) {
+    if (match.score !== undefined) ratings.set(inputId, match.score);
+  }
+  return ratings;
 }
 
 export function ratingSuffix(score: number): string {

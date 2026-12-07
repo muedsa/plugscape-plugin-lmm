@@ -318,6 +318,7 @@ describe("详情与播放", () => {
       settings: { showBgmRating: "false", autoVerify: "false" },
       http: handler({
         [`${SITE_URL}/detail/8266.html`]: { text: DETAIL_HTML },
+        [BGM_RATING_ENDPOINT]: { json: { results: [] } },
       }),
     });
     try {
@@ -353,6 +354,60 @@ describe("详情与播放", () => {
         detail.rows?.map((row) => row.title),
         ["相关推荐", "推荐"],
       );
+    } finally {
+      host.restore();
+    }
+  });
+
+  test("getDetail 使用全部别名查询 BGM 并用 nameCn 匹配弹幕", async () => {
+    const detailHtml = DETAIL_HTML.replace(
+      '<div class="video-subtitle">更新至252话</div>',
+      '<div class="video-subtitle">吞噬星空 / Swallowed Star</div>',
+    );
+    const bgmBodies: Array<{
+      items?: Array<{ inputId: string; names: string[] }>;
+    }> = [];
+    const host = createTestHost({
+      settings: { showBgmRating: "true", autoVerify: "false" },
+      http: handler({
+        [`${SITE_URL}/detail/8266.html`]: { text: detailHtml },
+        [BGM_RATING_ENDPOINT]: ({ body }: MockRequest) => {
+          bgmBodies.push(JSON.parse(String(body)));
+          return {
+            json: {
+              results: [
+                {
+                  inputId: "8266",
+                  status: "matched",
+                  subject: { nameCn: "吞噬星空（BGM）" },
+                  rating: { score: 9.1 },
+                },
+              ],
+            },
+          };
+        },
+      }),
+    });
+    try {
+      const detail = await host.call<MediaDetail>(source, "getDetail", [
+        "/detail/8266.html",
+      ]);
+      const danmaku = detail.playSources?.[0].episodes[0].danmaku;
+      assert.equal(danmaku?.type, "dandanplay");
+      if (danmaku?.type !== "dandanplay") {
+        throw new Error("缺少弹弹play 弹幕匹配信息");
+      }
+      assert.equal(danmaku.match?.title, "吞噬星空（BGM）");
+      assert.equal(detail.status, "吞噬星空 / Swallowed Star | ★9.1");
+
+      const detailQuery = bgmBodies.find((body) =>
+        body.items?.some((item) => item.inputId === "8266"),
+      );
+      assert.ok(detailQuery);
+      assert.deepEqual(detailQuery.items?.[0].names, [
+        "吞噬星空",
+        "Swallowed Star",
+      ]);
     } finally {
       host.restore();
     }
