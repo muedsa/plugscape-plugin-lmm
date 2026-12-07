@@ -32,16 +32,16 @@ pnpm run package    # 生成 dist/plugscape-plugin-lmm-1.1.0.zip
 
 ### 测试
 
-测试使用 Vitest，直接运行 TypeScript：
+测试使用 Vitest。集成测试通过 `@plugscape/testing` 的 `createMockHost` 安装宿主桥，但 HTTP 会直接请求线上站点和 BGM 服务，不再使用 fixture；因此运行测试需要网络，用于及时发现服务端 DOM、API 或业务逻辑变更。宿主原生 DOM 在 Node 测试中由轻量查询模拟替代，页面 HTML 仍来自线上请求。
 
 ```sh
 pnpm test        # vitest run
 pnpm test:watch  # 监听模式
 ```
 
-`vitest.config.ts` 关闭了测试文件并行，避免多个文件同时安装 mock 宿主和共享插件模块状态导致干扰。
+`vitest.config.ts` 关闭了测试文件并行，避免多个文件同时安装宿主桥和共享插件模块状态导致干扰。
 
-覆盖：加密与编码、首页解析、渠道、目录过滤与翻页、搜索、评分、详情、三种取流路径（直链、Base64、云解析 token）、验证码页面、自动验证重试和站点维护提示。网络请求由 `@plugscape/testing` 的模拟宿主响应，DOM 查询由测试内的原生 DOM 模拟实现。
+覆盖：首页、渠道、搜索、目录、详情、BGM 匹配与接口、取流，以及本地加密与编码单元测试。
 
 ## 安装
 

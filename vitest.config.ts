@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "node",
     // 测试会安装全局 mock 宿主并共享插件模块状态，按文件串行执行。
     fileParallelism: false,
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
+    testTimeout: 60_000,
+    hookTimeout: 30_000,
   },
 });
