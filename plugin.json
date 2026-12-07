@@ -18,19 +18,19 @@
   "channels": [
     {
       "id": "home-1",
-      "title": "首页栏目 1"
+      "title": "精选推荐"
     },
     {
       "id": "home-2",
-      "title": "首页栏目 2"
+      "title": "最近更新"
     },
     {
       "id": "home-3",
-      "title": "首页栏目 3"
+      "title": "热门影片"
     },
     {
       "id": "home-4",
-      "title": "首页栏目 4"
+      "title": "动画电影"
     }
   ],
   "settings": [
