@@ -130,11 +130,17 @@ export const DETAIL_HTML = `<!DOCTYPE html>
             <div class="video-info-aux">
               <a class="tag-link" href="/type/1.html">国产动漫</a>
               <a class="tag-link" href="/type/2.html">科幻</a>
+              <div class="tag-link"><a href="/vod/show/id/1/year/2023.html">2023</a></div>
+              <div class="tag-link"><a href="/vod/show/area/1.html">中国大陆</a><span class="slash">/</span><a href="/vod/show/class/1.html">奇幻</a></div>
             </div>
           </div>
           <div class="video-info-main">
             <div class="video-info-items">导演: 某某</div>
-            <div class="video-info-items">简介: 地球少年罗峰的故事。</div>
+            <div class="video-info-items">声优: 罗峰 / 洪 / 雷神</div>
+            <div class="video-info-items">上映: 2023-09-25</div>
+            <div class="video-info-items">集数: 更新至252话</div>
+            <div class="video-info-items">片长: 25分钟</div>
+            <div class="video-info-items">剧情: 地球少年罗峰的故事。</div>
           </div>
         </div>
       </div>

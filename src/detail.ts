@@ -55,6 +55,8 @@ const ALIAS_SEPARATOR = /\s*(?:、|;|；|\||,|，)\s*|\s+\/\s+/;
 /** 这些副标题是更新状态而不是作品别名。 */
 const STATUS_TEXT = /^(?:更新至|全\d|HD|TC|BD|已完结|完结|连载|第\d+[集话])/i;
 const ALIAS_LABEL = /^(?:别名|其他名称|又名|原名)\s*[:：]\s*/;
+/** 站点用「暂无」占位，这类字段不进入详情展示。 */
+const EMPTY_FIELD_VALUE = "暂无";
 
 /**
  * 详情页把多个叫法放在 video-subtitle 或「别名」信息行里，例如
@@ -70,7 +72,14 @@ function aliasesOf(
   const seen = new Set([title]);
   const add = (raw: string): void => {
     const name = cleanText(raw).replace(ALIAS_LABEL, "");
-    if (!name || seen.has(name) || STATUS_TEXT.test(name)) return;
+    if (
+      !name ||
+      name === EMPTY_FIELD_VALUE ||
+      seen.has(name) ||
+      STATUS_TEXT.test(name)
+    ) {
+      return;
+    }
     seen.add(name);
     aliases.push(name);
   };
@@ -109,14 +118,45 @@ export async function getDetail(id: string): Promise<MediaDetail> {
   }
 
   const coverUrl = cleanText(info.cover);
-  const subtitle = cleanText(info.subtitle) || undefined;
-  const tags = asRows<TextRow>(info.tags)
-    .map((tag) => cleanText(tag.text))
-    .filter((tag) => tag.length > 0);
+  const rawSubtitle = cleanText(info.subtitle);
+  const subtitle =
+    rawSubtitle && rawSubtitle !== EMPTY_FIELD_VALUE ? rawSubtitle : undefined;
+  const tags = [
+    ...new Set(
+      asRows<TextRow>(info.tags)
+        .map((tag) => cleanText(tag.text))
+        .filter((tag) => tag.length > 0 && tag !== EMPTY_FIELD_VALUE),
+    ),
+  ];
   const descriptionItems = asRows<TextRow>(info.descriptions)
     .map((item) => cleanText(item.text))
     .filter((item) => item.length > 0);
-  const description = descriptionItems.join("\n");
+
+  // 详情信息行形如「声优：…」「上映：…」，按标签拆出需要的字段。
+  const infoFields = new Map<string, string>();
+  for (const item of descriptionItems) {
+    const match = /^([^：:]+)[：:]\s*(.*)$/.exec(item);
+    if (!match) continue;
+    const label = match[1].trim();
+    const value = match[2].trim();
+    if (
+      label &&
+      value &&
+      value !== EMPTY_FIELD_VALUE &&
+      !infoFields.has(label)
+    ) {
+      infoFields.set(label, value);
+    }
+  }
+
+  // 简介只保留声优和剧情，其余信息改放到 status 或 tags。
+  const description = ["声优", "剧情"]
+    .map((label) => {
+      const value = infoFields.get(label);
+      return value ? `${label}：${value}` : "";
+    })
+    .filter((item) => item.length > 0)
+    .join("\n");
   const aliases = aliasesOf(title, subtitle ?? "", descriptionItems);
 
   const playlist = asRows<PlaylistRow>(data.playlist)[0];
@@ -208,13 +248,18 @@ export async function getDetail(id: string): Promise<MediaDetail> {
   const ratedRows = applyRowRatings(rows, rowRatings);
   // 详情契约没有独立评分字段，评分接在状态文字后面显示。
   const statusText = [
-    subtitle ?? "",
-    config.showBgmRating && bgm?.score !== undefined
-      ? ratingSuffix(bgm.score)
-      : "",
-  ]
-    .filter((item) => item.length > 0)
-    .join(" | ");
+    ...new Set(
+      [
+        subtitle ?? "",
+        infoFields.get("上映") ?? "",
+        infoFields.get("集数") ?? "",
+        infoFields.get("片长") ?? "",
+        config.showBgmRating && bgm?.score !== undefined
+          ? ratingSuffix(bgm.score)
+          : "",
+      ].filter((item) => item.length > 0),
+    ),
+  ].join(" | ");
   const detail: MediaDetail = {
     id: path,
     title,

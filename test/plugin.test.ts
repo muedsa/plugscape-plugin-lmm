@@ -327,9 +327,23 @@ describe("详情与播放", () => {
       ]);
       assert.equal(detail.id, "/detail/8266.html");
       assert.equal(detail.title, "吞噬星空");
-      assert.equal(detail.status, "更新至252话");
-      assert.deepEqual(detail.tags, ["国产动漫", "科幻"]);
-      assert.match(detail.description ?? "", /地球少年罗峰/);
+      assert.equal(detail.status, "更新至252话 | 2023-09-25 | 25分钟");
+      assert.deepEqual(detail.tags, [
+        "国产动漫",
+        "科幻",
+        "2023",
+        "中国大陆",
+        "奇幻",
+      ]);
+      assert.equal(
+        detail.description,
+        "声优：罗峰 / 洪 / 雷神\n剧情：地球少年罗峰的故事。",
+      );
+      assert.equal(
+        detail.description?.includes("导演") ||
+          detail.description?.includes("上映"),
+        false,
+      );
       assert.equal(detail.cover?.url, "https://img.example/cover-1773.jpg");
       assert.equal(detail.playSources?.length, 2);
       assert.equal(detail.playSources?.[0].name, "lmm");
@@ -354,6 +368,33 @@ describe("详情与播放", () => {
         detail.rows?.map((row) => row.title),
         ["相关推荐", "推荐"],
       );
+    } finally {
+      host.restore();
+    }
+  });
+
+  test("getDetail 过滤值为暂无的详情字段", async () => {
+    const detailHtml = DETAIL_HTML.replace(
+      "声优: 罗峰 / 洪 / 雷神",
+      "声优: 暂无",
+    )
+      .replace("上映: 2023-09-25", "上映: 暂无")
+      .replace("片长: 25分钟", "片长: 暂无");
+    const host = createTestHost({
+      settings: { showBgmRating: "false", autoVerify: "false" },
+      http: handler({
+        [`${SITE_URL}/detail/8266.html`]: { text: detailHtml },
+        [BGM_RATING_ENDPOINT]: { json: { results: [] } },
+      }),
+    });
+    try {
+      const detail = await host.call<MediaDetail>(source, "getDetail", [
+        "/detail/8266.html",
+      ]);
+      assert.equal(detail.status, "更新至252话");
+      assert.equal(detail.description, "剧情：地球少年罗峰的故事。");
+      assert.equal(detail.description?.includes("暂无"), false);
+      assert.equal(detail.status?.includes("暂无"), false);
     } finally {
       host.restore();
     }
@@ -398,7 +439,10 @@ describe("详情与播放", () => {
         throw new Error("缺少弹弹play 弹幕匹配信息");
       }
       assert.equal(danmaku.match?.title, "吞噬星空（BGM）");
-      assert.equal(detail.status, "吞噬星空 / Swallowed Star | ★9.1");
+      assert.equal(
+        detail.status,
+        "吞噬星空 / Swallowed Star | 2023-09-25 | 更新至252话 | 25分钟 | ★9.1",
+      );
 
       const detailQuery = bgmBodies.find((body) =>
         body.items?.some((item) => item.inputId === "8266"),

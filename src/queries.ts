@@ -96,7 +96,7 @@ export const DETAIL_QUERY = {
     },
     lists: {
       tags: {
-        select: ".video-info .video-info-header .video-info-aux a.tag-link",
+        select: ".video-info .video-info-header .video-info-aux a",
         fields: { text: { read: "text" } },
       },
       descriptions: {
