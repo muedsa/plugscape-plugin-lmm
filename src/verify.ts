@@ -16,6 +16,8 @@ import { delay } from "./util.ts";
 
 const SMART_VERIFY_URL = `${SITE_URL}/index.php/ajax/smart_verify`;
 const VERIFY_CHECK_URL = `${SITE_URL}/index.php/ajax/verify_check`;
+/** 站点可能返回身份验证、搜索验证等不同标题，都要走自动验证。 */
+const VERIFICATION_TITLE = /(?:身份验证|搜索验证|安全验证)/;
 
 function readCode(text: string): number {
   const trimmed = text.trim();
@@ -117,17 +119,24 @@ export async function loadPage<Q extends DomQueries>(
       throw new SourceError("NETWORK", message);
     }
 
-    if (!metaText(meta, "title").includes("身份验证")) {
+    const title = metaText(meta, "title");
+    const searchScript = metaText(meta, "searchScript");
+    if (!searchScript && !VERIFICATION_TITLE.test(title)) {
       return { data, finalUrl: response.finalUrl };
     }
 
-    logWarn("页面需要身份验证", { url: safeUrl(url), attempt });
+    logWarn("页面需要验证", {
+      url: safeUrl(url),
+      title,
+      searchScript,
+      attempt,
+    });
     if (attempt === 0 && (await trySmartVerify())) {
       logInfo("自动验证通过，等待后重试页面");
       await delay(SEARCH_RETRY_DELAY_MS);
       continue;
     }
-    logWarn("仍需要验证码，打开验证页面");
+    logWarn("仍需要人工验证，打开验证页面");
     throw await authRequired();
   }
   throw await authRequired();

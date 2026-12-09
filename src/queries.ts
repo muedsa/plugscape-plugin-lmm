@@ -147,13 +147,19 @@ export const PLAY_QUERY = {
   },
 } satisfies DomQueries;
 
-/** 每个页面都需要读取标题和维护提示。 */
+/** 每个页面都需要读取标题、维护提示和搜索验证标记。 */
 export const PAGE_META_QUERY = {
   meta: {
     select: "html",
     fields: {
       title: { select: "title", read: "text" },
       message: { select: ".mac_msg_jump", read: "text" },
+      // 搜索验证页的 body 只有这个脚本，正常页面不会加载它。
+      searchScript: {
+        select: 'script[src*="statics/js/search.js"]',
+        read: "attr",
+        attr: "src",
+      },
     },
   },
 } satisfies DomQueries;
