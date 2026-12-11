@@ -170,8 +170,20 @@ describe("线上详情与取流", () => {
         const episode = firstSource.episodes[0];
         assert.equal(episode.danmaku?.type, "dandanplay");
         if (episode.danmaku?.type === "dandanplay") {
-          assert.equal(typeof episode.danmaku.match?.title, "string");
-          assert.ok((episode.danmaku.match?.title ?? "").length > 0);
+          const match = episode.danmaku.match;
+          assert.equal(typeof match?.title, "string");
+          assert.ok((match?.title ?? "").length > 0);
+          const aliases = match?.aliases;
+          if (aliases !== undefined) {
+            assert.ok(Array.isArray(aliases));
+            assert.ok(aliases.length > 0);
+            for (const alias of aliases) {
+              assert.equal(typeof alias, "string");
+              assert.ok(alias.length > 0);
+            }
+            // 别名只用于主标题匹配失败后的回退，不应重复主标题。
+            assert.ok(!aliases.includes(match?.title ?? ""));
+          }
         }
         assert.ok(
           host.http.requests.some(

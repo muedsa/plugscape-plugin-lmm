@@ -178,6 +178,10 @@ export async function getDetail(id: string): Promise<MediaDetail> {
     })
   ).get(vodId);
   const matchTitle = bgm?.nameCn ?? title;
+  // 弹幕匹配先试主标题，再按顺序回退别名；改用 BGM 名称后站点主标题仍保留为别名。
+  const matchAliases = [
+    ...new Set([title, ...aliases, bgm?.name ?? ""]),
+  ].filter((name) => name.length > 0 && name !== matchTitle);
   if (bgm) {
     logInfo("BGM 详情匹配完成", {
       vodId,
@@ -210,6 +214,7 @@ export async function getDetail(id: string): Promise<MediaDetail> {
             title: matchTitle,
             episode: number,
             db: "anime",
+            ...(matchAliases.length > 0 ? { aliases: matchAliases } : {}),
           },
         },
         extras: {
