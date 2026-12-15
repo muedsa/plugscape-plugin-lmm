@@ -1,3 +1,4 @@
+import { json } from "@plugscape/sdk";
 import { config } from "./config.ts";
 import {
   BGM_BATCH_SIZE,
@@ -91,7 +92,7 @@ async function requestChunk(
       timeoutMs: BGM_TIMEOUT_MS,
     },
   );
-  const parsed = JSON.parse(body) as BatchQueryResponse;
+  const parsed = (await json.parse(body)) as BatchQueryResponse;
   for (const result of parsed.results ?? []) {
     if (result?.status !== "matched" || !result.inputId) continue;
 

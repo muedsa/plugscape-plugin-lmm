@@ -1,4 +1,5 @@
 import {
+  binary,
   type Episode,
   type PlaybackDescriptor,
   SourceError,
@@ -11,7 +12,12 @@ import {
   SITE_URL,
   YUN_SITE,
 } from "./consts.ts";
-import { aes128CbcDecryptPkcs7, base64Decode, utf8Decode } from "./crypto.ts";
+import {
+  aes128CbcDecryptPkcs7,
+  base64Decode,
+  normalizeBase64Input,
+  utf8Decode,
+} from "./crypto.ts";
 import { postForm, requestTextResult } from "./http.ts";
 import { errorText, logError, logInfo, logWarn } from "./logger.ts";
 import { asRows } from "./media.ts";
@@ -93,10 +99,13 @@ function readPlayerAAAA(scripts: readonly ScriptRow[]): PlayerAAAA {
   }
 }
 
-function decodeBase64Field(value: string | undefined): string {
+async function decodeBase64Field(value: string | undefined): Promise<string> {
   if (!value) return "";
   try {
-    return utf8Decode(base64Decode(value));
+    return await binary.transform(normalizeBase64Input(value), [
+      { op: "base64Decode" },
+      { op: "decodeText", encoding: "utf-8" },
+    ] as const);
   } catch {
     throw new SourceError("PARSE", "播放地址解码失败");
   }
@@ -132,11 +141,16 @@ function directDescriptor(
 }
 
 async function decryptToken(token: string): Promise<string> {
+  // token 只解一次 Base64，多组候选密钥复用同一份密文。
+  let ciphertext: Uint8Array;
+  try {
+    ciphertext = await base64Decode(token);
+  } catch {
+    throw new SourceError("PARSE", "解析播放地址失败：token 解密失败");
+  }
   for (const [key, iv] of PLAY_KEYS) {
     try {
-      return utf8Decode(
-        await aes128CbcDecryptPkcs7(base64Decode(token), key, iv),
-      );
+      return utf8Decode(await aes128CbcDecryptPkcs7(ciphertext, key, iv));
     } catch {
       // 尝试下一组密钥。
     }
@@ -256,11 +270,8 @@ export async function resolvePlay(
   }
 
   if (Number(player.encrypt) === 2) {
-    player = {
-      ...player,
-      url: decodeBase64Field(player.url),
-      url_next: decodeBase64Field(player.url_next),
-    };
+    // 只解本集地址；url_next 没有消费方，损坏也不该影响本集播放。
+    player = { ...player, url: await decodeBase64Field(player.url) };
   }
   logInfo("播放页解析完成", {
     from: player.from ?? "",

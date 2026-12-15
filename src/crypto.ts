@@ -1,4 +1,4 @@
-import { crypto } from "@plugscape/sdk";
+import { codec, crypto } from "@plugscape/sdk";
 
 /**
  * UTF-8、Base64、MD5 与 AES 全部使用宿主提供的浏览器风格 API 或 SDK 原生接口。
@@ -17,32 +17,26 @@ export function utf8Decode(bytes: Uint8Array): string {
   return textDecoder.decode(bytes);
 }
 
-/** 二进制转 Base64。字符串按 Latin-1 构造，分块避免参数过多。 */
-export function base64Encode(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x2000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, offset + chunkSize),
-    );
-  }
-  return btoa(binary);
-}
-
-/** Base64 转二进制。兼容 URL-safe 字母表、空白字符和缺省填充。 */
-export function base64Decode(value: string): Uint8Array {
-  const normalized = value
+/**
+ * 归一化 Base64 输入：去掉所有空白、URL-safe 字符转标准表、补齐填充。
+ * `codec` 只忽略 ASCII 空白，而旧逻辑的 `\s` 更宽，这里统一在 JS 侧处理。
+ */
+export function normalizeBase64Input(value: string): string {
+  const cleaned = value
     .replace(/\s+/g, "")
     .replace(/-/g, "+")
     .replace(/_/g, "/");
-  // 部分接口返回 URL-safe 或省略填充的 Base64，补齐后再交给 atob。
-  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
+  return cleaned.padEnd(Math.ceil(cleaned.length / 4) * 4, "=");
+}
+
+/** 二进制转 Base64，由宿主编码为标准带填充形式。 */
+export async function base64Encode(bytes: Uint8Array): Promise<string> {
+  return codec.encodeBase64(bytes);
+}
+
+/** Base64 转二进制，兼容 URL-safe 字母表、空白字符和缺省填充。 */
+export async function base64Decode(value: string): Promise<Uint8Array> {
+  return codec.decodeBase64(normalizeBase64Input(value));
 }
 
 export function bytesToHex(bytes: Uint8Array): string {

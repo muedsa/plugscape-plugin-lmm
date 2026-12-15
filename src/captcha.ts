@@ -102,9 +102,10 @@ export async function createCaptchaChallenge(): Promise<CaptchaChallenge> {
 
   const now = Date.now();
   pruneChallenges(now);
+  const imageUrl = `data:${mime};base64,${await base64Encode(bytes)}`;
   const challenge: CaptchaChallenge = {
     id: nextChallengeId(),
-    imageUrl: `data:${mime};base64,${base64Encode(bytes)}`,
+    imageUrl,
     mime,
     createdAt: now,
   };

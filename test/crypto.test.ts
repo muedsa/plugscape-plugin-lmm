@@ -9,6 +9,7 @@ import {
   base64Encode,
   hexToBytes,
   md5Hex,
+  normalizeBase64Input,
   utf8Decode,
   utf8Encode,
 } from "../src/crypto.ts";
@@ -38,28 +39,60 @@ describe("UTF-8 与 Base64", () => {
     }
   });
 
-  test("Base64 与 Buffer 一致", () => {
+  test("Base64 与 Buffer 一致", async () => {
     for (const length of [0, 1, 2, 3, 4, 5, 16, 17, 255]) {
       const bytes = new Uint8Array(randomBytes(length));
-      const encoded = base64Encode(bytes);
+      const encoded = await base64Encode(bytes);
       assert.equal(encoded, Buffer.from(bytes).toString("base64"));
-      assert.deepEqual(Array.from(base64Decode(encoded)), Array.from(bytes));
+      assert.deepEqual(
+        Array.from(await base64Decode(encoded)),
+        Array.from(bytes),
+      );
+      // 标准带填充输入也能解码。
+      assert.deepEqual(
+        Array.from(await base64Decode(Buffer.from(bytes).toString("base64"))),
+        Array.from(bytes),
+      );
     }
+    assert.equal(await base64Encode(new Uint8Array(0)), "");
   });
 
-  test("忽略 Base64 空白字符", () => {
+  test("忽略 Base64 空白字符", async () => {
     assert.deepEqual(
-      Array.from(base64Decode("aGVs bG8=\n")),
+      Array.from(await base64Decode("aGVs bG8=\n")),
+      Array.from(Buffer.from("hello")),
+    );
+    assert.deepEqual(
+      Array.from(await base64Decode("\taGVs\r\nbG8 ")),
       Array.from(Buffer.from("hello")),
     );
   });
 
-  test("兼容 URL-safe 字母表和缺省填充", () => {
+  test("兼容 URL-safe 字母表和缺省填充", async () => {
     assert.deepEqual(
-      Array.from(base64Decode("aGVsbG8")),
+      Array.from(await base64Decode("aGVsbG8")),
       Array.from(Buffer.from("hello")),
     );
-    assert.deepEqual(Array.from(base64Decode("-_8")), [0xfb, 0xff]);
+    assert.deepEqual(Array.from(await base64Decode("-_8")), [0xfb, 0xff]);
+    assert.deepEqual(
+      Array.from(await base64Decode("aGVsbG8=")),
+      Array.from(Buffer.from("hello")),
+    );
+  });
+
+  test("输入归一化规则同时服务 codec 与 transform", () => {
+    assert.equal(normalizeBase64Input(" aGVs\nbG8 "), "aGVsbG8=");
+    assert.equal(normalizeBase64Input("-_8"), "+/8=");
+    assert.equal(normalizeBase64Input("aGVsbG8="), "aGVsbG8=");
+  });
+
+  test("拒绝非法 Base64 输入", async () => {
+    // 表外字符。
+    await assert.rejects(() => base64Decode("!!!!"));
+    // 非零尾部填充位。
+    await assert.rejects(() => base64Decode("ab=="));
+    // 填充出现在数据中间。
+    await assert.rejects(() => base64Decode("aGVsbG8=a"));
   });
 });
 
